@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>睡眠日記</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body { background: linear-gradient(180deg, #1e1b4b 0%, #4c1d95 50%, #1e1b4b 100%); min-height: 100vh; }
+  .card { background: rgba(255,255,255,0.97); backdrop-filter: blur(10px); }
+  .star { cursor: pointer; transition: transform 0.1s; }
+  .star:hover { transform: scale(1.2); }
+  .num { font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body class="text-slate-800">
+<div class="max-w-4xl mx-auto p-4 md:p-8">
+  <header class="mb-6 text-center">
+    <h1 class="text-3xl md:text-4xl font-bold text-violet-200 mb-2">睡眠日記</h1>
+    <p class="text-indigo-200 text-sm">毎日の睡眠を記録して質を可視化</p>
+  </header>
+
+  <section class="card rounded-2xl shadow-2xl p-6 mb-6">
+    <h2 class="text-xl font-bold mb-4 text-violet-700">記録入力</h2>
+    <div class="grid md:grid-cols-3 gap-4">
+      <label class="block">
+        <span class="text-sm font-medium text-slate-600">日付</span>
+        <input id="date" type="date" aria-label="日付" class="w-full mt-1 border border-slate-300 rounded-lg px-3 py-2">
+      </label>
+      <label class="block">
+        <span class="text-sm font-medium text-slate-600">就寝時刻</span>
+        <input id="bedtime" type="time" value="23:30" aria-label="就寝時刻" class="w-full mt-1 border border-slate-300 rounded-lg px-3 py-2">
+      </label>
+      <label class="block">
+        <span class="text-sm font-medium text-slate-600">起床時刻</span>
+        <input id="waketime" type="time" value="07:00" aria-label="起床時刻" class="w-full mt-1 border border-slate-300 rounded-lg px-3 py-2">
+      </label>
+    </div>
+    <div class="mt-4 grid md:grid-cols-2 gap-4 items-end">
+      <div>
+        <span class="text-sm font-medium text-slate-600">質スコア（1-5★）</span>
+        <div id="stars" class="flex gap-1 mt-1 text-3xl select-none" role="radiogroup" aria-label="質スコア"></div>
+      </div>
+      <label class="block">
+        <span class="text-sm font-medium text-slate-600">メモ</span>
+        <input id="memo" type="text" placeholder="夢・体調など" aria-label="メモ" class="w-full mt-1 border border-slate-300 rounded-lg px-3 py-2">
+      </label>
+    </div>
+    <div class="flex flex-wrap gap-3 mt-4 items-center">
+      <button id="saveBtn" aria-label="保存" class="bg-gradient-to-r from-violet-600 to-indigo-700 text-white font-bold px-6 py-2 rounded-lg shadow hover:shadow-lg">保存（日付重複は上書き）</button>
+      <span id="hours" class="text-sm text-violet-700 font-semibold"></span>
+    </div>
+  </section>
+
+  <section class="grid md:grid-cols-3 gap-4 mb-6">
+    <div class="card rounded-2xl shadow-xl p-5 text-center">
+      <div class="text-sm text-slate-500">直近7日 平均睡眠時間</div>
+      <div id="avgHours" class="text-3xl font-bold text-indigo-700 num mt-1">—</div>
+    </div>
+    <div class="card rounded-2xl shadow-xl p-5 text-center">
+      <div class="text-sm text-slate-500">直近7日 平均質</div>
+      <div id="avgQual" class="text-3xl font-bold text-violet-700 mt-1">—</div>
+    </div>
+    <div class="card rounded-2xl shadow-xl p-5 text-center">
+      <div class="text-sm text-slate-500">記録日数</div>
+      <div id="totalDays" class="text-3xl font-bold text-slate-700 num mt-1">0</div>
+    </div>
+  </section>
+
+  <section class="card rounded-2xl shadow-2xl p-6 mb-6">
+    <h2 class="text-xl font-bold mb-4 text-violet-700">直近7日の睡眠時間</h2>
+    <div id="bars" class="w-full"></div>
+  </section>
+
+  <section class="card rounded-2xl shadow-2xl p-6">
+    <h2 class="text-xl font-bold mb-4 text-violet-700">記録一覧</h2>
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead class="bg-violet-50"><tr>
+          <th class="p-2 text-left">日付</th><th class="p-2">就寝</th><th class="p-2">起床</th>
+          <th class="p-2 text-right">睡眠時間</th><th class="p-2">質</th><th class="p-2 text-left">メモ</th><th class="p-2"></th>
+        </tr></thead>
+        <tbody id="list"></tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<script>
+const KEY = 'sleep-journal:records';
+let currentStars = 3;
+
+function load() { try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch { return []; } }
+function save(r) { localStorage.setItem(KEY, JSON.stringify(r)); }
+
+document.getElementById('date').valueAsDate = new Date();
+
+function renderStars() {
+  document.getElementById('stars').innerHTML = [1,2,3,4,5].map(n =>
+    `<span class="star" data-n="${n}" role="radio" aria-checked="${n===currentStars}" aria-label="${n}星" tabindex="0">${n<=currentStars?'★':'☆'}</span>`
+  ).join('');
+  document.querySelectorAll('.star').forEach(s => {
+    s.style.color = parseInt(s.dataset.n) <= currentStars ? '#f59e0b' : '#cbd5e1';
+    s.onclick = () => { currentStars = parseInt(s.dataset.n); renderStars(); };
+  });
+}
+
+function calcHours(bed, wake) {
+  const [bh,bm] = bed.split(':').map(Number);
+  const [wh,wm] = wake.split(':').map(Number);
+  let mins = (wh*60+wm) - (bh*60+bm);
+  if (mins <= 0) mins += 24*60;
+  return mins / 60;
+}
+
+function updateHours() {
+  const b = document.getElementById('bedtime').value;
+  const w = document.getElementById('waketime').value;
+  if (b && w) document.getElementById('hours').textContent = '睡眠時間: ' + calcHours(b,w).toFixed(2) + ' 時間';
+}
+
+function saveRecord() {
+  const date = document.getElementById('date').value;
+  const bed = document.getElementById('bedtime').value;
+  const wake = document.getElementById('waketime').value;
+  const memo = document.getElementById('memo').value;
+  if (!date || !bed || !wake) { alert('日付・就寝・起床を入力してください'); return; }
+  const hours = calcHours(bed, wake);
+  const records = load().filter(r => r.date !== date);
+  records.push({ date, bed, wake, hours: +hours.toFixed(2), quality: currentStars, memo });
+  save(records); render();
+  document.getElementById('memo').value = '';
+}
+
+function del(date) { save(load().filter(r => r.date !== date)); render(); }
+
+function render() {
+  const records = load().sort((a,b) => b.date.localeCompare(a.date));
+  // table
+  document.getElementById('list').innerHTML = records.map(r => `
+    <tr class="border-b border-slate-100">
+      <td class="p-2 num">${r.date}</td>
+      <td class="p-2 text-center num">${r.bed}</td>
+      <td class="p-2 text-center num">${r.wake}</td>
+      <td class="p-2 text-right num font-semibold">${r.hours.toFixed(2)} h</td>
+      <td class="p-2 text-center text-amber-500">${'★'.repeat(r.quality)}${'☆'.repeat(5-r.quality)}</td>
+      <td class="p-2 text-slate-600">${(r.memo||'').replace(/[<>&]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;'}[c]))}</td>
+      <td class="p-2"><button aria-label="削除" class="text-rose-600 hover:underline" onclick="del('${r.date}')">削除</button></td>
+    </tr>`).join('') || '<tr><td colspan="7" class="p-4 text-center text-slate-400">記録なし</td></tr>';
+
+  // last 7 days bars
+  const today = new Date();
+  const days = [];
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(today); d.setDate(today.getDate()-i);
+    const ds = d.toISOString().slice(0,10);
+    const rec = records.find(r => r.date === ds);
+    days.push({ date: ds, hours: rec ? rec.hours : 0, quality: rec ? rec.quality : 0 });
+  }
+  const maxH = Math.max(10, ...days.map(d=>d.hours));
+  document.getElementById('bars').innerHTML = `
+    <div class="flex gap-2 items-end h-48 px-2">
+      ${days.map(d => {
+        const h = d.hours > 0 ? Math.max(8, (d.hours/maxH)*100) : 2;
+        const color = d.quality >= 4 ? '#8b5cf6' : d.quality >= 3 ? '#6366f1' : d.quality > 0 ? '#a78bfa' : '#e2e8f0';
+        return `<div class="flex-1 flex flex-col items-center gap-1">
+          <div class="num text-xs font-semibold text-violet-700">${d.hours > 0 ? d.hours.toFixed(1) : '—'}</div>
+          <div class="w-full rounded-t" style="height:${h}%;background:linear-gradient(180deg, ${color}, #4c1d95)" title="${d.date}: ${d.hours.toFixed(1)}h"></div>
+          <div class="text-xs text-slate-500">${d.date.slice(5)}</div>
+        </div>`;
+      }).join('')}
+    </div>`;
+
+  // averages
+  const last7 = days.filter(d => d.hours > 0);
+  document.getElementById('avgHours').textContent = last7.length ? (last7.reduce((s,d)=>s+d.hours,0)/last7.length).toFixed(2)+' h' : '—';
+  document.getElementById('avgQual').textContent = last7.length ? (last7.reduce((s,d)=>s+d.quality,0)/last7.length).toFixed(1)+' ★' : '—';
+  document.getElementById('totalDays').textContent = records.length;
+}
+
+document.getElementById('saveBtn').onclick = saveRecord;
+['bedtime','waketime'].forEach(id => document.getElementById(id).addEventListener('change', updateHours));
+renderStars(); updateHours(); render();
+</script>
+</body>
+</html>
